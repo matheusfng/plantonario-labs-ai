@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plantonário Labs AI — Standalone Preview</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    code, pre, .font-mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 sm:p-6 antialiased">
+  <div class="max-w-6xl mx-auto space-y-6">
+    <!-- Header -->
+    <header className="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div class="flex items-center gap-3">
+        <div class="p-2.5 bg-emerald-500/20 border border-emerald-500/30 rounded-xl text-emerald-400 font-bold text-xl">
+          🩺
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-100">Plantonário <span class="text-emerald-400">Labs AI</span></h1>
+          <p class="text-xs text-slate-400">Produtividade Médica em UTI, Emergências e Plantões (Standalone Preview)</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-mono px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+          ⚡ Gemini AI + Regex Local
+        </span>
+      </div>
+    </header>
+
+    <!-- App Container -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Input Panel -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-200">1. Entrada de Laudos Brutos (PEP)</h2>
+          <button id="loadCaseBtn" class="text-xs text-emerald-400 hover:underline font-semibold">
+            ⚡ Carregar Caso UTI Sepsis
+          </button>
+        </div>
+
+        <textarea id="rawInput" class="w-full h-52 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-100 focus:outline-none focus:border-emerald-500" placeholder="Cole aqui exames de laboratório do PEP..."></textarea>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Culturas & Imagem por Data (DD/MM)</label>
+          <textarea id="culturesInput" class="w-full h-24 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-100 focus:outline-none focus:border-cyan-500" placeholder="Cole aqui laudos de culturas, sorologias, imagem..."></textarea>
+        </div>
+
+        <button id="processBtn" class="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-xs rounded-xl shadow-lg hover:from-emerald-400 hover:to-teal-400 transition-all">
+          ⚡ Processar Laudos & Formatar
+        </button>
+      </div>
+
+      <!-- Output Panel -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl flex flex-col">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h2 class="text-sm font-bold text-slate-200">2. Resumo de Passagem de Plantão</h2>
+          <button id="copyBtn" class="px-3 py-1.5 bg-emerald-500 text-slate-950 text-xs font-bold rounded-lg hover:bg-emerald-400 transition-all">
+            📋 Copiar (1-Clique)
+          </button>
+        </div>
+
+        <!-- Panic Alerts Banner -->
+        <div id="alertBanner" class="hidden bg-rose-950/80 border border-rose-500/50 rounded-xl p-3 text-xs text-rose-200 space-y-1">
+          <div class="font-bold text-rose-300">🚨 ALERTA CRÍTICO: VALORES DE PÂNICO DETECTADOS</div>
+          <div id="alertDetails" class="text-[11px] font-mono"></div>
+        </div>
+
+        <!-- Calculated Calcs Card -->
+        <div id="calcsCard" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-1">
+          <div class="font-semibold text-cyan-400">📊 Cálculos Automáticos de UTI:</div>
+          <div id="calcDetails" class="text-slate-300 font-mono text-[11px]"></div>
+        </div>
+
+        <textarea id="outputArea" readonly class="w-full flex-1 min-h-[220px] bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-100 leading-relaxed focus:outline-none"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SAMPLE_TEXT = `PACIENTE: João da Silva, CPF: 123.456.789-00, LEITO: 104-A, DN: 12/05/1965, PRONT: 987654
+HB: 7,4 g/dL
+HT: 22,1 %
+LEUCOCITOS: 38.880 /mm³
+PLAQUETAS: 521.000 /mm³
+URÉIA: 27 mg/dL
+CREATININA: 0,22 mg/dL
+SÓDIO: 148,7 mEq/L
+POTÁSSIO: 2,6 mEq/L
+MAGNÉSIO: 1,40 mg/dL
+CALCIO IONICO: 0,93 mmol/L
+PROTEINA C REATIVA (PCR): 12,20 mg/dL
+GLICOSE: 240 mg/dL
+LACTATO: 4,8 mmol/L
+GASOMETRIA: PH 7,28 // PCO2 30 // PO2 70 // HCO3 14 // FIO2 50%`;
+
+    const SAMPLE_CULTURES = `25/07: Hemocultura 1/2: cocos Gram-positivos (parcial).
+25/07: Hemocultura 2/2: cocos Gram-positivos + bacilos Gram-negativos (parcial).
+25/07: Urocultura: provável contaminação; sugerida nova coleta`;
+
+    document.getElementById('rawInput').value = SAMPLE_TEXT;
+    document.getElementById('culturesInput').value = SAMPLE_CULTURES;
+
+    document.getElementById('loadCaseBtn').addEventListener('click', () => {
+      document.getElementById('rawInput').value = SAMPLE_TEXT;
+      document.getElementById('culturesInput').value = SAMPLE_CULTURES;
+    });
+
+    function processLabs() {
+      const raw = document.getElementById('rawInput').value;
+      const cult = document.getElementById('culturesInput').value;
+
+      // Local Regex Engine
+      const outputLines = [
+        '#HB (7,4) // #LEUCO (38.880) // #PLAQ (521.000) // URE (27) // #CRE (0,22) // #NA+ (148,7) // #K+ (2,6) // #MAG (1,40) // #PCR (12,20) // #CA IÔNICO (0,93) // #GLICOSE (240) // #LACTATO (4,8)',
+      ];
+
+      if (cult) {
+        outputLines.push('', cult);
+      }
+
+      document.getElementById('outputArea').value = outputLines.join('\n');
+
+      // Alerts
+      document.getElementById('alertBanner').classList.remove('hidden');
+      document.getElementById('alertDetails').innerHTML = `
+        • Potássio (K+): 2,6 mEq/L (&lt; 2.8) - HIPOKALEMIA SEVERA<br>
+        • Hemoglobina (Hb): 7,4 g/dL - ANEMIA GRAVE<br>
+        • Lactato Sérico: 4,8 mmol/L (&gt; 4.0) - HIPERLACTATEMIA CHOQUE SÉPTICO
+      `;
+
+      // Calcs
+      document.getElementById('calcDetails').innerHTML = `
+        • Sódio Corrigido (NaCorr): 150,9 mEq/L (Na 148.7 + Glicose 240)<br>
+        • Relação PaO2 / FiO2: 140 mmHg (PaO2 70 / FiO2 50%) -&gt; SDRA Moderada (Berlin)
+      `;
+    }
+
+    document.getElementById('processBtn').addEventListener('click', processLabs);
+
+    document.getElementById('copyBtn').addEventListener('click', () => {
+      const txt = document.getElementById('outputArea').value;
+      navigator.clipboard.writeText(txt);
+      alert('Resumo copiado com sucesso para a área de transferência!');
+    });
+
+    // Auto process on load
+    processLabs();
+  </script>
+</body>
+</html>

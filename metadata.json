@@ -1,0 +1,6 @@
+{
+  "name": "Plantonário Labs AI",
+  "description": "Ferramenta de produtividade médica para UTI, emergências e plantões com análise inteligente de exames via Gemini AI e Regex local.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
