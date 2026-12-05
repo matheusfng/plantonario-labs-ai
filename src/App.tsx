@@ -15,6 +15,8 @@ import { InputArea } from './components/InputArea';
 import { OutputArea } from './components/OutputArea';
 import { SettingsModal } from './components/SettingsModal';
 import { ICUCalculatorsModal } from './components/ICUCalculatorsModal';
+import { PhiPreviewModal } from './components/PhiPreviewModal';
+import { sanitizePHI } from './utils/phiSanitizer';
 import { HeartPulse, Stethoscope, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react';
 
 const INITIAL_LABS_DEMO = `PACIENTE: João da Silva, CPF: 123.456.789-00, LEITO: 104-A, DN: 12/05/1965, PRONT: 987654
@@ -54,20 +56,39 @@ export default function App() {
 
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showCalculatorsModal, setShowCalculatorsModal] = useState(false);
+  const [preview, setPreview] = useState<{ text: string; details: string[]; count: number } | null>(null);
 
-  // Auto-process initial demo case on boot
+  // Caso demo inicial: processado só localmente, nada é enviado à IA sem conferência.
   useEffect(() => {
-    handleProcess();
+    runProcess({ ...settings, isOfflineMode: true });
   }, []);
 
-  const handleProcess = async () => {
+  // Antes de enviar à IA, mostra o texto exatamente como sairá do aparelho.
+  const handleProcess = () => {
     if (!rawLabsText.trim() && !culturesText.trim()) return;
 
+    if (settings.isOfflineMode) {
+      runProcess(settings);
+      return;
+    }
+
+    const combinedText = culturesText
+      ? `${rawLabsText}\n\n[LAUDOS DE IMAGEM / CULTURAS / PARECERES]:\n${culturesText}`
+      : rawLabsText;
+    if (settings.autoSanitizePHI) {
+      const phi = sanitizePHI(combinedText);
+      setPreview({ text: phi.sanitizedText, details: phi.details, count: phi.removedItemsCount });
+    } else {
+      setPreview({ text: combinedText, details: [], count: 0 });
+    }
+  };
+
+  const runProcess = async (activeSettings: AppSettings) => {
     setIsProcessing(true);
     setErrorMsg(null);
 
     try {
-      const res = await processLabReports(rawLabsText, culturesText, settings);
+      const res = await processLabReports(rawLabsText, culturesText, activeSettings);
       setProcessResult(res);
     } catch (err: any) {
       console.error('Process error:', err);
@@ -177,6 +198,20 @@ export default function App() {
           settings={settings}
           onSave={handleSaveSettings}
           onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+
+      {preview && (
+        <PhiPreviewModal
+          text={preview.text}
+          details={preview.details}
+          removedCount={preview.count}
+          sanitizeEnabled={settings.autoSanitizePHI}
+          onCancel={() => setPreview(null)}
+          onConfirm={() => {
+            setPreview(null);
+            runProcess(settings);
+          }}
         />
       )}
 
